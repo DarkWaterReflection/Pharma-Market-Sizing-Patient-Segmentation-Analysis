@@ -1,0 +1,52 @@
+# Therapeutic-area configuration: Type 2 Diabetes (GLP-1 / SGLT2 class lens).
+# Every epidemiological parameter carries low/base/high for sensitivity analysis,
+# plus a `source` field documenting provenance. These are illustrative,
+# literature-anchored ranges suitable for a portfolio demo, not clinical guidance.
+
+name: "Type 2 Diabetes Mellitus"
+short_name: "T2DM"
+icd10_prefixes: ["E11"]
+drug_classes:
+  glp1:
+    label: "GLP-1 receptor agonists"
+    example_drugs: ["semaglutide", "dulaglutide", "liraglutide"]
+  sglt2:
+    label: "SGLT2 inhibitors"
+    example_drugs: ["empagliflozin", "dapagliflozin", "canagliflozin"]
+target_class: "glp1"   # the modeled product class for SAM/SOM
+
+# Epidemiological funnel parameters (applied to the at-risk population).
+# Population at risk = Medicare 65+ denominators (from ACS reference).
+funnel:
+  diagnosed_prevalence:        # share of at-risk population diagnosed with T2DM
+    low: 0.245
+    base: 0.270
+    high: 0.295
+    source: "CMS Chronic Conditions 65+ diabetes prevalence range"
+  treated_rate:                # share of diagnosed who are pharmacologically treated
+    low: 0.78
+    base: 0.83
+    high: 0.88
+    source: "NHANES/claims treated-diabetes literature"
+  eligible_for_class:          # share of treated clinically eligible for GLP-1
+    low: 0.30
+    base: 0.40
+    high: 0.50
+    source: "Guideline-eligible (ASCVD/CKD/obesity) approximation"
+  access_coverage:             # share with realistic payer access/coverage
+    low: 0.70
+    base: 0.80
+    high: 0.90
+    source: "Medicare Part D coverage / utilization-management proxy"
+
+# Obtainable-share assumptions for SOM (capturable fraction of SAM).
+obtainable_share:
+  low: 0.10
+  base: 0.18
+  high: 0.28
+  source: "Analog GLP-1 launch capture curves"
+
+# Segmentation severity proxy thresholds (utilization intensity percentiles).
+severity_tiers:
+  low_max_pctile: 0.33
+  high_min_pctile: 0.66

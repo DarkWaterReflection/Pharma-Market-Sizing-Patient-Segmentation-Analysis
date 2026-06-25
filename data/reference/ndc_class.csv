@@ -1,0 +1,13 @@
+generic_name,drug_class,class_label
+semaglutide,glp1,GLP-1 receptor agonists
+dulaglutide,glp1,GLP-1 receptor agonists
+liraglutide,glp1,GLP-1 receptor agonists
+exenatide,glp1,GLP-1 receptor agonists
+empagliflozin,sglt2,SGLT2 inhibitors
+dapagliflozin,sglt2,SGLT2 inhibitors
+canagliflozin,sglt2,SGLT2 inhibitors
+ertugliflozin,sglt2,SGLT2 inhibitors
+metformin,biguanide,Biguanides
+sitagliptin,dpp4,DPP-4 inhibitors
+glipizide,sulfonylurea,Sulfonylureas
+insulin glargine,insulin,Basal insulin

@@ -1,0 +1,148 @@
+# Ruflo Agent Swarm manifest for the Pharma Market Intelligence platform.
+#
+# Topology: DAG with a coordinator. Ingestion/cleaning are sequential gates;
+# market-sizing, segmentation, treatment, geographic, and forecasting fan out in
+# parallel off the feature store; analytics -> visualization -> report -> dashboard
+# converge. The QA agent holds a veto gate before report assembly.
+#
+# Each agent maps to a module under src/pharma_mi/. Inputs/outputs are the
+# parquet artifacts named in common/schemas.py, so agents can run in isolation
+# and the QA agent can assert contracts at every boundary.
+
+swarm:
+  name: pharma-market-intelligence
+  coordinator: orchestrator
+  topology: dag
+  shared_memory: agentdb            # cross-agent state via Ruflo agentdb
+  max_parallel: 5
+
+agents:
+  - id: data_ingestion
+    module: pharma_mi.ingestion
+    responsibilities: >
+      Fetch, validate, and standardize public CMS datasets (synthetic or real
+      backend). Register sources and persist raw tables.
+    inputs: [config/data_sources.yaml, config/settings.yaml]
+    outputs: [data/raw/prescriber.parquet, data/raw/prevalence.parquet, data/raw/acs_population.parquet]
+    depends_on: []
+    success_criteria: >
+      All configured sources loaded, schema-valid, checksummed; suppression flags present.
+
+  - id: data_cleaning
+    module: pharma_mi.preprocessing.cleaning
+    responsibilities: Clean, de-duplicate, and apply suppression-aware imputation.
+    inputs: [data/raw/prescriber.parquet]
+    outputs: [data/processed/prescriber_clean.parquet]
+    depends_on: [data_ingestion]
+    success_criteria: PRESCRIBER contract satisfied; no negative counts; no silent zero-fills.
+
+  - id: feature_engineering
+    module: pharma_mi.preprocessing.features
+    responsibilities: Build the state x year feature store and epi funnel building blocks.
+    inputs: [data/processed/prescriber_clean.parquet, data/raw/prevalence.parquet, data/raw/acs_population.parquet]
+    outputs: [data/processed/features.parquet]
+    depends_on: [data_cleaning]
+    success_criteria: FEATURE contract satisfied; penetration in [0,1]; diagnosed >= treated.
+
+  - id: market_sizing
+    module: pharma_mi.market_sizing
+    responsibilities: TAM/SAM/SOM via epi funnel with Monte Carlo sensitivity; method cards.
+    inputs: [data/processed/features.parquet]
+    outputs: [data/processed/market_national.parquet, data/processed/market_by_state.parquet]
+    depends_on: [feature_engineering]
+    success_criteria: TAM >= SAM >= SOM; intervals bracket base; method cards present.
+
+  - id: patient_segmentation
+    module: pharma_mi.segmentation
+    responsibilities: Synthetic cohort + K-Means/Hierarchical/DBSCAN; personas.
+    inputs: [data/processed/features.parquet]
+    outputs: [data/processed/personas.parquet]
+    depends_on: [feature_engineering]
+    success_criteria: Silhouette >= threshold; reproducible; personas cover all segments.
+
+  - id: treatment_analytics
+    module: pharma_mi.treatment
+    responsibilities: Utilization trends, adherence proxy, provider HHI, pathway flow.
+    inputs: [data/processed/prescriber_clean.parquet]
+    outputs: [data/processed/utilization_trend.parquet]
+    depends_on: [data_cleaning]
+    success_criteria: Pathway flows reconcile to totals; trends non-empty.
+
+  - id: geographic_analytics
+    module: pharma_mi.geographic
+    responsibilities: Composite opportunity scoring, ranking, hotspot flags, choropleth data.
+    inputs: [data/processed/features.parquet]
+    outputs: [data/processed/opportunity.parquet]
+    depends_on: [feature_engineering]
+    success_criteria: Scores in [0,1]; ranks contiguous; weights reproducible.
+
+  - id: forecasting
+    module: pharma_mi.forecasting
+    responsibilities: Backtest model zoo (Linear/ETS/ARIMA/Prophet); champion + scenarios.
+    inputs: [data/processed/features.parquet]
+    outputs: [data/processed/forecast.parquet, data/processed/forecast_leaderboard.parquet]
+    depends_on: [feature_engineering]
+    success_criteria: Champion beats naive on MAPE; intervals bracket forecast.
+
+  - id: commercial_analytics
+    module: pharma_mi.analytics
+    responsibilities: Revenue opportunity, penetration, geographic prioritization framework.
+    inputs: [data/processed/market_national.parquet, data/processed/opportunity.parquet, data/processed/forecast.parquet]
+    outputs: [data/processed/prioritization.parquet]
+    depends_on: [market_sizing, geographic_analytics, forecasting]
+    success_criteria: Priority tiers assigned; revenue trajectory monotone with adoption.
+
+  - id: visualization
+    module: pharma_mi.visualization
+    responsibilities: Render the standard Plotly chart set (funnel, choropleth, Sankey, curves).
+    inputs: [all processed artifacts]
+    outputs: [reports/figures/*.html]
+    depends_on: [market_sizing, patient_segmentation, treatment_analytics, geographic_analytics, forecasting]
+    success_criteria: Every required chart type produced and saved.
+
+  - id: report_generation
+    module: pharma_mi.reporting
+    responsibilities: Assemble the 11-section executive report (markdown + html).
+    inputs: [all processed artifacts, reports/figures/*.html]
+    outputs: [reports/executive_report.md, reports/executive_report.html]
+    depends_on: [commercial_analytics, visualization, qa_testing]
+    success_criteria: All 11 sections populated; citations + limitations present.
+
+  - id: dashboard
+    module: dashboard.app
+    responsibilities: Serve the Streamlit app over processed artifacts.
+    inputs: [all processed artifacts]
+    outputs: [running streamlit service]
+    depends_on: [visualization]
+    success_criteria: All filters functional; pages render without error.
+
+  - id: qa_testing
+    module: tests
+    responsibilities: Run unit/data-validation/forecast/integration tests; gate the report.
+    inputs: [src/, data/processed/]
+    outputs: [test report]
+    depends_on: [feature_engineering, market_sizing, patient_segmentation, treatment_analytics, geographic_analytics, forecasting]
+    success_criteria: Coverage >= target; all contracts green; integration passes.
+
+  - id: documentation
+    module: docs
+    responsibilities: Maintain methodology, data dictionary, ADRs, READMEs.
+    inputs: [repo, processed artifacts]
+    outputs: [docs/*.md]
+    depends_on: []
+    success_criteria: Every module and epi assumption documented.
+
+task_graph:
+  - {task: ingest,        agent: data_ingestion}
+  - {task: clean,         agent: data_cleaning,        after: [ingest]}
+  - {task: features,      agent: feature_engineering,  after: [clean]}
+  - {task: size,          agent: market_sizing,        after: [features]}
+  - {task: segment,       agent: patient_segmentation, after: [features]}
+  - {task: treatment,     agent: treatment_analytics,  after: [clean]}
+  - {task: geo,           agent: geographic_analytics, after: [features]}
+  - {task: forecast,      agent: forecasting,          after: [features]}
+  - {task: qa,            agent: qa_testing,           after: [size, segment, treatment, geo, forecast]}
+  - {task: commercial,    agent: commercial_analytics, after: [size, geo, forecast]}
+  - {task: visualize,     agent: visualization,        after: [commercial]}
+  - {task: report,        agent: report_generation,    after: [visualize, qa]}
+  - {task: dashboard,     agent: dashboard,            after: [visualize]}

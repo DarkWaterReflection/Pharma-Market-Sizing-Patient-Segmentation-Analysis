@@ -1,0 +1,64 @@
+# Global platform settings. All paths are relative to the project root.
+project_name: "Pharma Market Intelligence"
+random_seed: 42
+
+paths:
+  data_raw: "data/raw"
+  data_interim: "data/interim"
+  data_processed: "data/processed"
+  data_reference: "data/reference"
+  reports: "reports"
+  figures: "reports/figures"
+
+logging:
+  level: "INFO"
+  json: false
+
+# Active therapeutic area config (file under config/therapeutic_areas/).
+active_therapeutic_area: "diabetes_t2"
+
+# Data mode: "synthetic" generates CMS-shaped fixtures offline;
+# "real" pulls from public CMS endpoints defined in data_sources.yaml.
+data_mode: "synthetic"
+
+synthetic:
+  n_states: 51            # 50 states + DC
+  providers_per_state: 40
+  base_year: 2019
+  n_years: 5             # 2019..2023 annual panels
+  suppression_threshold: 11   # CMS masks counts < 11
+
+market_sizing:
+  monte_carlo_iterations: 2000
+  interval: 0.80          # 80% credible interval on TAM/SAM/SOM
+
+segmentation:
+  k_candidates: [3, 4, 5, 6, 7, 8]
+  synthetic_patient_n: 6000
+  features:
+    - age
+    - utilization_intensity
+    - comorbidity_count
+    - treatment_experienced
+    - rx_count
+
+forecasting:
+  horizon_years: 5
+  min_obs_for_arima: 6
+  scenarios:
+    base: 1.00
+    optimistic: 1.15
+    conservative: 0.85
+
+geographic:
+  opportunity_weights:
+    prevalence: 0.30
+    white_space: 0.30        # 1 - penetration
+    growth: 0.20
+    access_feasibility: 0.15
+    coverage_favorability: 0.05
+
+commercial:
+  annual_treatment_cost_usd: 6000      # illustrative net annual therapy cost
+  peak_penetration_ceiling: 0.35       # obtainable share ceiling for SOM
+  ramp_years: 5

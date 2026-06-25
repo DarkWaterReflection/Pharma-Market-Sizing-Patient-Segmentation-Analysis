@@ -1,0 +1,77 @@
+# Registry of public CMS datasets and reference crosswalks.
+#
+# `real` loaders use the CMS data.cms.gov Socrata/Provider Data API. Endpoints
+# are versioned by year; update `dataset_id` to the desired release. When
+# data_mode == "synthetic", these are ignored and CMS-shaped fixtures are
+# generated instead (see ingestion/synthetic.py).
+#
+# NOTE: Public CMS data is provider/geography aggregated, NOT patient-level.
+# Patient-level estimates in this platform are epidemiologically apportioned.
+
+sources:
+  part_d_prescriber:
+    name: "Medicare Part D Prescribers - by Provider and Drug"
+    grain: "npi_x_drug_x_year"
+    api: "https://data.cms.gov/data-api/v1/dataset"
+    dataset_id: "REPLACE_WITH_RELEASE_UUID"
+    powers: ["drug_utilization", "treatment_prevalence", "prescribing_behavior"]
+    key_columns:
+      npi: "Prscrbr_NPI"
+      drug_name: "Brnd_Name"
+      generic_name: "Gnrc_Name"
+      claim_count: "Tot_Clms"
+      beneficiary_count: "Tot_Benes"
+
+  physician_other:
+    name: "Medicare Physician & Other Practitioners - by Provider and Service"
+    grain: "npi_x_hcpcs_x_year"
+    api: "https://data.cms.gov/data-api/v1/dataset"
+    dataset_id: "REPLACE_WITH_RELEASE_UUID"
+    powers: ["procedure_utilization", "provider_type"]
+    key_columns:
+      npi: "Rndrng_NPI"
+      hcpcs: "HCPCS_Cd"
+      service_count: "Tot_Srvcs"
+      beneficiary_count: "Tot_Benes"
+
+  chronic_conditions:
+    name: "Medicare Chronic Conditions - Prevalence"
+    grain: "geography_x_condition_x_demographic"
+    api: "https://data.cms.gov/data-api/v1/dataset"
+    dataset_id: "REPLACE_WITH_RELEASE_UUID"
+    powers: ["disease_prevalence", "denominators"]
+    key_columns:
+      state: "Bene_Geo_Desc"
+      condition: "Bene_Cond"
+      prevalence: "Prvlnc"
+
+  geographic_variation:
+    name: "Medicare Geographic Variation - by State/County"
+    grain: "geography_x_year"
+    api: "https://data.cms.gov/data-api/v1/dataset"
+    dataset_id: "REPLACE_WITH_RELEASE_UUID"
+    powers: ["regional_demand", "utilization_rates"]
+
+  market_saturation:
+    name: "Medicare Market Saturation & Utilization"
+    grain: "county_x_service"
+    api: "https://data.cms.gov/data-api/v1/dataset"
+    dataset_id: "REPLACE_WITH_RELEASE_UUID"
+    powers: ["penetration", "access_underservice"]
+
+reference:
+  fips_crosswalk:
+    name: "State/County FIPS crosswalk"
+    path: "data/reference/fips.csv"
+  acs_population:
+    name: "ACS population denominators (65+ by state)"
+    path: "data/reference/acs_population.csv"
+  ndc_class:
+    name: "NDC -> drug class crosswalk (curated subset)"
+    path: "data/reference/ndc_class.csv"
+
+# Adapter interface for future commercial data (IQVIA/Symphony-shaped).
+# Implement a loader with the same fetch/validate/standardize contract.
+commercial_adapters:
+  enabled: false
+  example: "iqvia_xponent"
