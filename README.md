@@ -73,7 +73,3 @@ All tunables are YAML under `config/`:
 
 Python 3.11+ · pandas/numpy/scipy · scikit-learn/statsmodels/Prophet ·
 Plotly/Matplotlib/Seaborn/GeoPandas · Streamlit · pytest · Pydantic · structlog.
-
-## License
-
-MIT.
